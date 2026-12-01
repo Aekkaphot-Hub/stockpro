@@ -193,6 +193,13 @@ td.n,th.n{text-align:right}
 .sug:hover{background:#ffffff0a}
 .dqn{min-width:54px;text-align:center;font-size:22px;color:var(--or);font-variant-numeric:tabular-nums}
 .dprice{color:var(--or2);font-weight:700;padding:0;text-decoration:underline dotted;font-size:12px}
+.dact{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+.dact button{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;color:var(--mu);background:var(--bg2);border:1px solid var(--line)}
+.dact button.on{color:var(--or);border-color:var(--or);background:#ff7a0018}
+.dcard{cursor:default;align-items:flex-start}.dcard .nm{padding-right:92px;min-height:22px}.dcard .sk{padding-right:92px;min-height:20px}
+.dcard .thumb{margin-top:14px}
+.dcard.locked .stepper button,.dcard.locked .stepper input{opacity:.38}.dcard.locked .dprice{color:var(--mu);text-decoration:none}
+#dlockall.on{border-color:var(--or);color:var(--or);background:#ff7a0018}
 .prod.flash{box-shadow:0 0 0 2px var(--or)}
 .dsec{display:flex;align-items:center;gap:7px;width:100%;padding:11px 14px;margin:4px 0 10px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:14px;font-weight:700;text-align:left;flex-wrap:wrap}
 .dsec .sp{flex:1}.dsec .chev{display:inline-flex;color:var(--or);transition:transform .15s}
@@ -269,6 +276,7 @@ l:'<path d="M15 18l-6-6 6-6"/>',chev:'<path d="M6 9l6 6 6-6"/>',video:'<path d="
 fire:'<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 1 1 2 2 3 2 0-3-1-5 0-7z"/>',
 coin:'<circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.5 0-2.5.8-2.5 1.8s1 1.5 2.5 1.7 2.5.7 2.5 1.8-1 1.7-2.5 1.7A2.5 2 0 0 1 9.5 15M12 6v1.5M12 16.5V18"/>',
 list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+top:'<path d="M5 4h14M12 20V9M6 14l6-6 6 6"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
 send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>',users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
 back:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'
 };
@@ -798,7 +806,33 @@ function dListen(){const m=D.date.slice(0,7);if(m===dMonth&&dUnsub)return;if(dUn
 const XI=id=>S.extras.find(x=>x.id===id);
 function dGet(date,pid){const it=((S.daily[date]||{}).items||{})[pid]||{},p=P(pid)||XI(pid);
   return {q:(it.q||0)+(dpend[date+'|'+pid]||0),price:it.price!=null?it.price:(p?num(p.price):0),name:it.name||(p?p.name:'(ลบแล้ว)')}}
-function dTap(pid,d){if(!canEdit())return needEdit();if(dRoll())vDaily();if(!dLoaded)return toast('กำลังโหลดยอดของเดือนนี้ รอสักครู่','err');if(dGet(D.date,pid).q+d<0)return;
+/* ล็อกตัวเลข: เก็บที่ daily/{วัน}.locks = {รหัสสินค้า|_all: true} — ล็อกเฉพาะวันนั้น และมีผลกับทุกเครื่องในร้าน
+   ล็อกแล้ว กด +/−, พิมพ์จำนวน, สแกน และแก้ราคาของวันไม่ได้ จนกว่าจะปลดล็อก */
+const dLocks=date=>{const l=(S.daily[date]||{}).locks;return l&&typeof l==='object'?l:{}};
+const dAllLocked=date=>dLocks(date)._all===true;
+const dLocked=(date,pid)=>dAllLocked(date)||dLocks(date)[pid]===true;
+const dLockMsg=date=>toast(dAllLocked(date)?'ตัวเลขทั้งวันถูกล็อกอยู่ ปลดล็อกก่อนจึงจะแก้ได้':'รายการนี้ถูกล็อกอยู่ แตะรูปกุญแจเพื่อปลดล็อก','err');
+function dLockReady(){if(!canEdit()){needEdit();return false}if(dRoll()){vDaily();return false}
+  if(!dLoaded){toast('กำลังโหลดยอดของเดือนนี้ รอสักครู่','err');return false}return true}
+function dLockSave(date,ch){dFlush();   // บันทึกตัวเลขที่กดค้างไว้ก่อน แล้วค่อยล็อก
+  const day=S.daily[date]=S.daily[date]||{date,items:{}};day.locks=Object.assign({},dLocks(date),ch);
+  FS.setDoc(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),locks:ch},{merge:true}).catch(wErr);
+  dList();dLockBar()}
+function dLockTap(pid){if(!dLockReady())return;const date=D.date;if(dAllLocked(date))return dLockMsg(date);
+  const on=!dLocked(date,pid);dLockSave(date,{[pid]:on});toast((on?'ล็อกตัวเลขแล้ว: ':'ปลดล็อกแล้ว: ')+dGet(date,pid).name)}
+function dLockAll(){if(!dLockReady())return;const date=D.date;
+  if(!dAllLocked(date)){dLockSave(date,{_all:true});return toast('ล็อกตัวเลขทั้งหมดของวันนี้แล้ว')}
+  confirmBox(`ปลดล็อกตัวเลขทั้งหมดของ <b>${dLabel(date)}</b>?`,()=>{if(!canEdit())return needEdit();
+    const ch={_all:false};Object.keys(dLocks(date)).forEach(k=>{ch[k]=false});dLockSave(date,ch);toast('ปลดล็อกทั้งหมดแล้ว')},'ปลดล็อก')}
+function dLockBar(){const b=$('#dlockall');if(!b)return;const on=dAllLocked(D.date);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);
+  b.innerHTML=ic(on?'lock':'unlock',17)+(on?'ล็อกตัวเลขทั้งวันอยู่ — แตะเพื่อปลดล็อก':'ล็อกตัวเลขทั้งหมดของวัน')}
+/* ลำดับรายการ: dpin = เวลาที่สั่งย้ายขึ้นบน (ล่าสุดอยู่บนสุด) เก็บในสินค้า/รายการนอกสต๊อก จึงเรียงเหมือนกันทุกเครื่อง */
+const dCmp=(a,b)=>num(b.dpin)-num(a.dpin)||a.name.localeCompare(b.name,'th');
+function dTop(id){if(!canEdit())return needEdit();const ext=!P(id),list=(ext?S.extras:S.products).slice().sort(dCmp),e=list.find(x=>x.id===id);if(!e)return;
+  const undo=list[0]===e&&num(e.dpin)>0,v=undo?0:Math.max(Date.now(),num(list[0].dpin)+1);e.dpin=v;
+  FS.updateDoc(ext?FS.doc(db,'shops',shopId,'dailyItems',id):PR(id),{dpin:v}).catch(wErr);
+  dList();toast(undo?'กลับไปเรียงตามชื่อแล้ว: '+e.name:'ย้ายขึ้นลำดับแรกแล้ว: '+e.name)}
+function dTap(pid,d){if(!canEdit())return needEdit();if(dRoll())vDaily();if(!dLoaded)return toast('กำลังโหลดยอดของเดือนนี้ รอสักครู่','err');if(dLocked(D.date,pid))return dLockMsg(D.date);if(dGet(D.date,pid).q+d<0)return;
   const k=D.date+'|'+pid;dpend[k]=(dpend[k]||0)+d;dRow(pid);dTotals();clearTimeout(dTimer);dTimer=setTimeout(dFlush,800)}
 function dFlush(){clearTimeout(dTimer);const ks=Object.keys(dpend).filter(k=>dpend[k]);if(!ks.length){dpend={};return}
   const wb=mkBatch(),today=ymd(new Date());
@@ -838,7 +872,9 @@ function dDay(){
   <button class="btn block" onclick="xDlg()" style="margin-bottom:6px">${ic('plus')}เพิ่มรายการสินค้า</button>
   <div class="hint" style="margin:0 4px 12px;text-align:center">รายการที่เพิ่มตรงนี้ใช้นับยอดรายวันเท่านั้น ไม่เกี่ยวกับสต๊อก</div>
   <div class="searchbar">${ic('search')}<input id="dq" placeholder="ค้นหาสินค้า / ยิงบาร์โค้ด" value="${esc(D.q)}" autocomplete="off"><button class="btn" id="dscan" aria-label="สแกนด้วยกล้อง">${ic('scan',22)}</button></div>
+  <button class="btn ghost sm block" id="dlockall" style="margin:0 0 10px"></button>
   <div id="dl"></div>`;
+  $('#dlockall').onclick=dLockAll;dLockBar();
   $('#ddate').onchange=e=>{if(!e.target.value)return;dFlush();D.date=e.target.value>today?today:e.target.value;vDaily()};
   const dc=$('#dcut');if(dc)dc.onclick=()=>FS.updateDoc(FS.doc(db,'shops',shopId),{dailyCut:!cut}).catch(wErr);
   const q=$('#dq');q.oninput=()=>{D.q=q.value;dList()};
@@ -849,28 +885,33 @@ function dDay(){
 function dTotals(){const el=$('#dsum');if(!el)return;const t=dDayTotals(D.date);
   el.innerHTML=`<div class="stat"><small>ยอดขาย (บาท)</small><b>${money(t.amt)}</b></div><div class="stat"><small>จำนวน (ชิ้น)</small><b>${money(t.q)}</b></div><div class="stat"><small>สินค้าที่ขาย</small><b>${t.n}</b></div><div class="stat"><small>ทุน (บาท)</small><b>${money(t.cost)}</b></div>`}
 function dList(){const el=$('#dl');if(!el)return;
-  const l=S.products.filter(p=>matchP(p,D.q)).sort((a,b)=>a.name.localeCompare(b.name,'th'));
-  const xs=S.extras.filter(e=>matchP(e,D.q)).sort((a,b)=>a.name.localeCompare(b.name,'th'));
+  const l=S.products.filter(p=>matchP(p,D.q)).sort(dCmp);
+  const xs=S.extras.filter(e=>matchP(e,D.q)).sort(dCmp);
   if(!l.length&&!xs.length){el.innerHTML=`<div class="empty">${ic('box')}<div>${S.products.length||S.extras.length?'ไม่พบสินค้า':'ยังไม่มีสินค้า — เพิ่มที่เมนูสินค้า หรือกด "เพิ่มรายการสินค้า"'}</div></div>`;return}
   // ปุ่ม −  [ช่องจำนวน พิมพ์แก้ได้]  +
-  const step=(id,x)=>`<div class="row" style="margin-top:6px;gap:8px"><div class="stepper sm"><button data-dm="${id}" aria-label="ลด">${ic('minus')}</button><input type="number" inputmode="numeric" min="0" id="dq-${id}" data-dv="${id}" value="${x.q}" aria-label="จำนวน"><button class="p" data-dp="${id}" aria-label="เพิ่ม">${ic('plus')}</button></div>
+  const step=(id,x)=>`<div class="row" style="margin-top:6px;gap:8px"><div class="stepper sm"><button data-dm="${id}" aria-label="ลด">${ic('minus')}</button><input type="number" inputmode="numeric" min="0" id="dq-${id}" data-dv="${id}" value="${x.q}" aria-label="จำนวน"${dLocked(D.date,id)?' readonly':''}><button class="p" data-dp="${id}" aria-label="เพิ่ม">${ic('plus')}</button></div>
       <span class="muted" style="font-size:13px;white-space:nowrap">= <b id="ds-${id}" style="color:var(--or)">฿${money(x.q*x.price)}</b></span></div>`;
   // แถบหัวกลุ่ม กดเพื่อย่อ/แสดงรายการ (จำไว้ในเครื่อง) — ระหว่างค้นหาจะแสดงทั้งหมดเสมอ
   const sec=(key,i,t,ids)=>{dSecIds[key]=ids;const off=!!DC[key]&&!D.q;
     return {off,h:`<button class="dsec ${off?'off':''}" data-sec="${key}" aria-expanded="${!off}"><span class="chev">${ic('chev',16)}</span>${ic(i,15)}<span>${t} (${ids.length})</span><span class="muted" id="sec-${key}" style="font-weight:400;font-size:12px">${dSecSum(ids)}</span><span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${off?'แสดง':'ย่อ'}</span></button>`}};
+  // ปุ่มมุมขวาบนของแต่ละรายการ: ย้ายขึ้นบน / ล็อกตัวเลข
+  const act=e=>{const k=dLocked(D.date,e.id),t=num(e.dpin)>0;return `<div class="dact"><button data-dt="${e.id}" class="${t?'on':''}" aria-label="ย้ายขึ้นลำดับแรก" title="ย้ายขึ้นลำดับแรก">${ic('top')}</button><button data-dk="${e.id}" class="${k?'on':''}" aria-pressed="${k}" aria-label="${k?'ปลดล็อกตัวเลข':'ล็อกตัวเลข'}" title="${k?'ปลดล็อกตัวเลข':'ล็อกตัวเลข'}">${ic(k?'lock':'unlock')}</button></div>`},
+    cls=id=>'prod dcard'+(dLocked(D.date,id)?' locked':'');
   dSecIds={};
   const xsec=xs.length?sec('x','list','รายการนอกสต๊อก',xs.map(e=>e.id)):null,psec=l.length?sec('p','box','สินค้าในสต๊อก',l.map(p=>p.id)):null;
   // รายการนอกสต๊อก: ไม่มี "คงเหลือ" และไม่ถูกหักสต๊อก (dFlush ตัดสต๊อกเฉพาะ id ที่อยู่ในรายการสินค้าเท่านั้น)
   const xh=!xsec?'':xsec.h+(xsec.off?'':`<div class="plist" style="margin-bottom:12px">`+xs.map(e=>{const x=dGet(D.date,e.id);
-    return `<div class="prod" id="dr-${e.id}" style="cursor:default;${x.q?'border-color:#ff7a0066':''}"><div class="thumb" style="color:var(--or2)">${ic('list')}</div><div class="info">
+    return `<div class="${cls(e.id)}" id="dr-${e.id}" style="${x.q?'border-color:#ff7a0066':''}">${act(e)}<div class="thumb" style="color:var(--or2)">${ic('list')}</div><div class="info">
       <div class="nm"><button data-xe="${e.id}" title="แก้ไข/ลบรายการ" style="padding:0;font-weight:700;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(e.name)} ${ic('edit',13)}</button></div>
       <div class="sk"><span class="badge gry" style="font-size:11px;padding:1px 7px">นอกสต๊อก</span> · <button class="dprice" data-pr="${e.id}" title="แตะเพื่อแก้ราคาของวันนี้">฿${money(x.price)}/ชิ้น</button></div>
       ${step(e.id,x)}</div></div>`}).join('')+`</div>`);
   const ph=!psec?'':psec.h+(psec.off?'':`<div class="plist">`+l.map(p=>{const x=dGet(D.date,p.id);
-    return `<div class="prod" id="dr-${p.id}" style="cursor:default;${x.q?'border-color:#ff7a0066':''}">${thumb(p)}<div class="info"><div class="nm">${esc(p.name)}</div>
+    return `<div class="${cls(p.id)}" id="dr-${p.id}" style="${x.q?'border-color:#ff7a0066':''}">${act(p)}${thumb(p)}<div class="info"><div class="nm">${esc(p.name)}</div>
       <div class="sk">คงเหลือ ${p.qty} · <button class="dprice" data-pr="${p.id}" title="แตะเพื่อแก้ราคาของวันนี้">฿${money(x.price)}/ชิ้น</button></div>
       ${step(p.id,x)}</div></div>`}).join('')+`</div>`);
   el.innerHTML=xh+ph;
+  el.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>dTop(b.dataset.dt));
+  el.querySelectorAll('[data-dk]').forEach(b=>b.onclick=()=>dLockTap(b.dataset.dk));
   el.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>dTap(b.dataset.dp,1));
   el.querySelectorAll('[data-dm]').forEach(b=>b.onclick=()=>dTap(b.dataset.dm,-1));
   el.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>dPrice(b.dataset.pr));
@@ -890,15 +931,16 @@ function dScan(code){code=(code||'').trim();if(!code||D.view!=='day')return fals
   if(!p){beep(false);toast('ไม่พบรหัส '+code,'err');return false}
   if(!canEdit()){needEdit();return false}
   if(!dLoaded){beep(false);toast('กำลังโหลดยอดของเดือนนี้ รอสักครู่','err');return false}
+  if(dLocked(D.date,p.id)){beep(false);dLockMsg(D.date);return false}
   dTap(p.id,1);beep(true);
   const r=$('#dr-'+p.id);if(r){r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),700)}
   return true}
 function dShift(n){dFlush();const d=new Date(D.date+'T00:00');d.setDate(d.getDate()+n);const s=ymd(d);if(s>ymd(new Date()))return;D.date=s;vDaily()}
-function dPrice(pid){if(!canEdit())return needEdit();const pday=D.date,x=dGet(D.date,pid),p=P(pid)||XI(pid);
+function dPrice(pid){if(!canEdit())return needEdit();if(dLocked(D.date,pid))return dLockMsg(D.date);const pday=D.date,x=dGet(D.date,pid),p=P(pid)||XI(pid);
   const ov=modal(`<h3>${ic('coin')}ราคาขายของวัน${closeBtn}</h3><div class="muted" style="font-size:13px">${esc(x.name)} · ${dLabel(D.date)} · ราคาปกติ ฿${money(p?p.price:0)}</div>
     <label>ราคาต่อชิ้น (บาท)</label><input id="dpv" type="number" inputmode="decimal" value="${x.price}">
     <div class="hint">ใช้เฉพาะวันนี้ (เช่น ลดราคา/โปรโมชัน) ไม่เปลี่ยนราคาสินค้าหลัก</div><button class="btn block" id="dps" style="margin-top:14px">บันทึก</button>`);
-  ov.querySelector('#dps').onclick=()=>{if(!canEdit())return needEdit();const v=num(ov.querySelector('#dpv').value),date=pday;dFlush();
+  ov.querySelector('#dps').onclick=()=>{if(!canEdit())return needEdit();if(dLocked(pday,pid))return dLockMsg(pday);const v=num(ov.querySelector('#dpv').value),date=pday;dFlush();
     const day=S.daily[date]=S.daily[date]||{date,items:{}};day.items=day.items||{};day.items[pid]=Object.assign({},day.items[pid],{price:v,name:x.name});
     FS.setDoc(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),items:{[pid]:{price:v,name:x.name}}},{merge:true}).catch(wErr);
     if(v!==x.price)FS.setDoc(FS.doc(db,'shops',shopId,'dailyLog',uid('l')),{date,ts:Date.now(),pid,name:x.name,type:'price',prev:x.price,price:v,user:S.settings.user||''}).catch(()=>{});
@@ -913,7 +955,7 @@ function xDlg(id){if(!canEdit())return needEdit();const e=id?XI(id):{name:'',pri
     ${id?'<div class="hint">ลบรายการแล้ว ยอดที่บันทึกไว้ในวันก่อนๆ ยังอยู่ครบ</div>':''}`);
   setTimeout(()=>ov.querySelector('#xn').focus(),50);
   ov.querySelector('#xs').onclick=()=>{if(!canEdit())return needEdit();const name=ov.querySelector('#xn').value.trim();if(!name)return toast('กรุณาใส่ชื่อรายการ','err');
-    const xid=id||uid('x'),data={name,price:num(ov.querySelector('#xp').value),cost:num(ov.querySelector('#xc').value),updatedAt:Date.now(),createdAt:e.createdAt||Date.now()};
+    const xid=id||uid('x'),data={name,price:num(ov.querySelector('#xp').value),cost:num(ov.querySelector('#xc').value),updatedAt:Date.now(),createdAt:e.createdAt||Date.now(),dpin:num((XI(xid)||{}).dpin)};
     const i=S.extras.findIndex(x=>x.id===xid),rec=Object.assign({id:xid},data);if(i>=0)S.extras[i]=rec;else S.extras.push(rec);
     FS.setDoc(FS.doc(db,'shops',shopId,'dailyItems',xid),data).catch(wErr);closeModal(ov);dList();toast(id?'แก้ไขรายการแล้ว':'เพิ่มรายการแล้ว')};
   const d=ov.querySelector('#xd');if(d)d.onclick=()=>confirmBox(`ลบ "<b>${esc(e.name)}</b>" ออกจากรายการ?`,()=>{
