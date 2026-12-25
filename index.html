@@ -277,6 +277,7 @@ fire:'<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 3-7 1 1 2 2 3 2 0-3-1-5
 coin:'<circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.5 0-2.5.8-2.5 1.8s1 1.5 2.5 1.7 2.5.7 2.5 1.8-1 1.7-2.5 1.7A2.5 2 0 0 1 9.5 15M12 6v1.5M12 16.5V18"/>',
 list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
 top:'<path d="M5 4h14M12 20V9M6 14l6-6 6 6"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
+store:'<path d="M3 9l1.5-5h15L21 9M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 13v8h14v-8M10 21v-5h4v5"/>',
 send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>',users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
 back:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'
 };
@@ -805,7 +806,7 @@ function dListen(){const m=D.date.slice(0,7);if(m===dMonth&&dUnsub)return;if(dUn
   dUnsub=()=>{u1();u2()}}
 const XI=id=>S.extras.find(x=>x.id===id);
 function dGet(date,pid){const it=((S.daily[date]||{}).items||{})[pid]||{},p=P(pid)||XI(pid);
-  return {q:(it.q||0)+(dpend[date+'|'+pid]||0),price:it.price!=null?it.price:(p?num(p.price):0),name:it.name||(p?p.name:'(ลบแล้ว)')}}
+  return {q:(it.q||0)+(dpend[date+'|'+pid]||0),price:it.price!=null?it.price:(p?num(p.price):0),name:it.name||(p?p.name:'(ลบแล้ว)'),shop:it.shop!=null?str(it.shop):(!P(pid)&&XI(pid)?str(XI(pid).shop):'')}}
 /* ล็อกตัวเลข: เก็บที่ daily/{วัน}.locks = {รหัสสินค้า|_all: true} — ล็อกเฉพาะวันนั้น และมีผลกับทุกเครื่องในร้าน
    ล็อกแล้ว กด +/−, พิมพ์จำนวน, สแกน และแก้ราคาของวันไม่ได้ จนกว่าจะปลดล็อก */
 const dLocks=date=>{const l=(S.daily[date]||{}).locks;return l&&typeof l==='object'?l:{}};
@@ -828,7 +829,8 @@ function dLockBar(){const b=$('#dlockall');if(!b)return;const on=dAllLocked(D.da
   b.innerHTML=ic(on?'lock':'unlock',17)+(on?'ล็อกตัวเลขทั้งวันอยู่ — แตะเพื่อปลดล็อก':'ล็อกตัวเลขทั้งหมดของวัน')}
 /* ลำดับรายการ: dpin = เวลาที่สั่งย้ายขึ้นบน (ล่าสุดอยู่บนสุด) เก็บในสินค้า/รายการนอกสต๊อก จึงเรียงเหมือนกันทุกเครื่อง */
 const dCmp=(a,b)=>num(b.dpin)-num(a.dpin)||a.name.localeCompare(b.name,'th');
-function dTop(id){if(!canEdit())return needEdit();const ext=!P(id),list=(ext?S.extras:S.products).slice().sort(dCmp),e=list.find(x=>x.id===id);if(!e)return;
+function dTop(id){if(!canEdit())return needEdit();const ext=!P(id),e=ext?XI(id):P(id);if(!e)return;
+  const list=(ext?S.extras.filter(x=>str(x.shop)===str(e.shop)):S.products).slice().sort(dCmp);   // ขึ้นบนสุดของแถบตัวเอง (นอกสต๊อก / ร้านนั้น / สินค้าในสต๊อก)
   const undo=list[0]===e&&num(e.dpin)>0,v=undo?0:Math.max(Date.now(),num(list[0].dpin)+1);e.dpin=v;
   FS.updateDoc(ext?FS.doc(db,'shops',shopId,'dailyItems',id):PR(id),{dpin:v}).catch(wErr);
   dList();toast(undo?'กลับไปเรียงตามชื่อแล้ว: '+e.name:'ย้ายขึ้นลำดับแรกแล้ว: '+e.name)}
@@ -838,22 +840,37 @@ function dFlush(){clearTimeout(dTimer);const ks=Object.keys(dpend).filter(k=>dpe
   const wb=mkBatch(),today=ymd(new Date());
   ks.forEach(k=>{const [date,pid]=k.split('|'),d=dpend[k],x=dGet(date,pid);
     wb.room(4);   // ยอดวัน + บันทึก + ประวัติสต๊อก + ยอดสินค้า อยู่ชุดเดียวกัน
-    wb.set(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),updatedAt:Date.now(),items:{[pid]:{q:FS.increment(d),price:x.price,name:x.name}}},{merge:true});
+    wb.set(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),updatedAt:Date.now(),items:{[pid]:{q:FS.increment(d),price:x.price,name:x.name,shop:x.shop}}},{merge:true});
     wb.set(FS.doc(db,'shops',shopId,'dailyLog',uid('l')),{date,ts:Date.now(),pid,name:x.name,delta:d,after:x.q,price:x.price,user:S.settings.user||''});   // บันทึกการเพิ่ม/ลดแต่ละครั้ง (ดูในหน้าประวัติ)
-    const day=S.daily[date]=S.daily[date]||{date,items:{}};day.items=day.items||{};day.items[pid]=Object.assign({},day.items[pid],{q:x.q,price:x.price,name:x.name});   // อัปเดตในเครื่องทันที
+    const day=S.daily[date]=S.daily[date]||{date,items:{}};day.items=day.items||{};day.items[pid]=Object.assign({},day.items[pid],{q:x.q,price:x.price,name:x.name,shop:x.shop});   // อัปเดตในเครื่องทันที
     if(S.dailyCut!==false&&P(pid))applyMovement(pid,d>0?'out':'adjust',-d,(d>0?'ขายรายวัน ':'แก้ยอดขายรายวัน ')+date,date===today?Date.now():new Date(date+'T12:00').getTime(),wb)});
   dpend={};wb.commit().catch(wErr)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)dFlush()});
+/* ยอดของวัน: amt/q/n/cost = ร้านเรา (สินค้าในสต๊อก + นอกสต๊อก) · shops = ร้านอื่น แยกตามชื่อร้าน ไม่รวมในยอดร้านเรา */
 function dDayTotals(date){const ids=new Set(Object.keys(((S.daily[date]||{}).items)||{}));
   Object.keys(dpend).forEach(k=>{const[d,p]=k.split('|');if(d===date)ids.add(p)});
-  let amt=0,q=0,n=0,cost=0;
-  ids.forEach(pid=>{const x=dGet(date,pid),p=P(pid)||XI(pid);if(x.q>0){amt+=x.q*x.price;q+=x.q;n++;cost+=x.q*(p?num(p.cost):0)}});
-  return {amt,q,n,cost}}
+  let amt=0,q=0,n=0,cost=0;const shops={};
+  ids.forEach(pid=>{const x=dGet(date,pid),p=P(pid)||XI(pid);if(x.q<=0)return;const c=x.q*(p?num(p.cost):0);
+    if(x.shop){const t=shops[x.shop]=shops[x.shop]||{amt:0,q:0,n:0,cost:0};t.amt+=x.q*x.price;t.q+=x.q;t.n++;t.cost+=c}
+    else{amt+=x.q*x.price;q+=x.q;n++;cost+=c}});
+  return {amt,q,n,cost,shops}}
 function dMonthData(){const m=D.date.slice(0,7),days=Object.keys(S.daily).filter(k=>k.startsWith(m)).sort();
   const rows=days.map(d=>Object.assign({d},dDayTotals(d))).filter(r=>r.q>0);
   const tot=rows.reduce((s,r)=>({amt:s.amt+r.amt,q:s.q+r.q,cost:s.cost+r.cost}),{amt:0,q:0,cost:0});
-  const agg={};days.forEach(d=>Object.keys(S.daily[d].items||{}).forEach(pid=>{const x=dGet(d,pid);if(x.q>0){const a=agg[pid]=agg[pid]||{n:x.name,q:0,amt:0};a.q+=x.q;a.amt+=x.q*x.price}}));
-  return {m,rows,tot,top:Object.values(agg).sort((a,b)=>b.amt-a.amt)}}
+  const agg={},sh={};days.forEach(d=>Object.keys(S.daily[d].items||{}).forEach(pid=>{const x=dGet(d,pid);if(x.q<=0)return;
+    if(x.shop){const t=sh[x.shop]=sh[x.shop]||{amt:0,q:0,dset:{},tp:{}};t.amt+=x.q*x.price;t.q+=x.q;t.dset[d]=1;const a=t.tp[pid]=t.tp[pid]||{n:x.name,q:0,amt:0};a.q+=x.q;a.amt+=x.q*x.price;return}
+    const a=agg[pid]=agg[pid]||{n:x.name,q:0,amt:0};a.q+=x.q;a.amt+=x.q*x.price}));
+  const shops={};Object.entries(sh).forEach(([k,t])=>{shops[k]={amt:t.amt,q:t.q,days:Object.keys(t.dset).length,top:Object.values(t.tp).sort((a,b)=>b.amt-a.amt)}});
+  return {m,rows,tot,top:Object.values(agg).sort((a,b)=>b.amt-a.amt),shops}}
+/* การ์ดยอดร้านอื่น (ใช้ทั้งหน้ารายวันและสรุปรายเดือน) */
+function dOtherCard(shops,mt){const e=Object.entries(shops||{}).sort((a,b)=>b[1].amt-a[1].amt);if(!e.length)return '';
+  return `<div class="card" style="margin:${mt||'0 0 12px'}"><div class="row"><b>${ic('store',16)} ร้านอื่น</b><span class="sp"></span><span class="muted" style="font-size:12px">ไม่รวมในยอดขายของร้านเรา</span></div>`+
+    e.map(([n,t])=>`<div class="li"><div class="t"><div>${esc(n)}</div><div>${money(t.q)} ชิ้น${t.days?` · ขาย ${t.days} วัน`:''}</div></div><b style="flex:none;color:var(--or)">฿${money(t.amt)}</b></div>`+
+      (t.top&&t.top.length?`<div style="overflow:auto;margin:0 0 8px"><table>${t.top.map(a=>`<tr><td>${esc(a.n)}</td><td class="n">${money(a.q)} ชิ้น</td><td class="n"><b>${money(a.amt)}</b></td></tr>`).join('')}</table></div>`:'')).join('')+'</div>'}
+function dOtherTxt(shops,date){const e=Object.entries(shops||{}).sort((a,b)=>b[1].amt-a[1].amt);if(!e.length)return '';
+  const its=date?Object.keys(((S.daily[date]||{}).items)||{}).map(pid=>dGet(date,pid)):[];
+  return '\n\n🏬 ร้านอื่น (แยกจากยอดร้านเรา)\n'+e.map(([n,t])=>`• ${n}: ${money(t.q)} ชิ้น · ${money(t.amt)} บาท`+
+    its.filter(x=>x.q>0&&x.shop===n).map(x=>`\n   - ${x.name} ${x.q} × ${money(x.price)} = ${money(x.q*x.price)}`).join('')).join('\n')}
 function vDaily(){
   dRoll();dListen();
   $('#view').innerHTML=`${roBanner()}<h2>${ic('calendar',26)}นับสินค้ารายวัน<span class="sp"></span><button class="btn sm" style="background:linear-gradient(135deg,#06c755,#3be07f);color:#04230f;box-shadow:none" onclick="dFlush();lineDlg('daily')">${ic('send',16)}LINE</button></h2>
@@ -866,11 +883,11 @@ function dDay(){
     <div style="display:flex;flex-direction:column;align-items:center"><b>${isToday?'วันนี้ · ':''}${dLabel(D.date)}</b><input type="date" id="ddate" value="${D.date}" max="${today}"></div>
     <button class="iconbtn" onclick="dShift(1)" aria-label="วันถัดไป" ${isToday?'disabled style="opacity:.3"':''}>${ic('r')}</button></div>
   ${isToday?'':`<button class="btn ghost sm block" style="margin:-4px 0 12px" onclick="dFlush();D.date=ymd(new Date());vDaily()">${ic('back',16)}กลับไปวันนี้</button>`}
-  <div class="stats" id="dsum"></div>
+  <div class="stats" id="dsum"></div><div id="dosum"></div>
   <div class="card" style="margin-bottom:12px;padding:10px 14px"><div class="row"><div style="flex:1;font-size:14px"><b>ตัดสต๊อกอัตโนมัติ</b><div class="muted" style="font-size:12px">${cut?'กด + ที่สินค้าในสต๊อก = ขาย 1 ชิ้น และหักจากสต๊อกทันที (รายการนอกสต๊อกไม่ถูกหัก)':'นับยอดอย่างเดียว ไม่กระทบสต๊อก'}</div></div>
     ${S.role==='owner'?`<button class="sw ${cut?'on':''}" id="dcut" aria-label="เปิด/ปิดตัดสต๊อกอัตโนมัติ"></button>`:`<span class="badge ${cut?'grn':'gry'}">${cut?'เปิด':'ปิด'}</span>`}</div></div>
-  <button class="btn block" onclick="xDlg()" style="margin-bottom:6px">${ic('plus')}เพิ่มรายการสินค้า</button>
-  <div class="hint" style="margin:0 4px 12px;text-align:center">รายการที่เพิ่มตรงนี้ใช้นับยอดรายวันเท่านั้น ไม่เกี่ยวกับสต๊อก</div>
+  <div class="grid2" style="margin-bottom:6px"><button class="btn" onclick="xDlg()" style="white-space:nowrap;padding:12px 8px">${ic('plus')}เพิ่มรายการ</button><button class="btn dark" onclick="xDlg(null,{other:true})" style="white-space:nowrap;padding:12px 8px">${ic('store')}สินค้าร้านอื่น</button></div>
+  <div class="hint" style="margin:0 4px 12px;text-align:center">รายการที่เพิ่มตรงนี้ใช้นับยอดรายวันเท่านั้น ไม่เกี่ยวกับสต๊อก · ยอดร้านอื่นแยกจากยอดร้านเรา</div>
   <div class="searchbar">${ic('search')}<input id="dq" placeholder="ค้นหาสินค้า / ยิงบาร์โค้ด" value="${esc(D.q)}" autocomplete="off"><button class="btn" id="dscan" aria-label="สแกนด้วยกล้อง">${ic('scan',22)}</button></div>
   <button class="btn ghost sm block" id="dlockall" style="margin:0 0 10px"></button>
   <div id="dl"></div>`;
@@ -883,33 +900,40 @@ function dDay(){
   dTotals();dList();
 }
 function dTotals(){const el=$('#dsum');if(!el)return;const t=dDayTotals(D.date);
-  el.innerHTML=`<div class="stat"><small>ยอดขาย (บาท)</small><b>${money(t.amt)}</b></div><div class="stat"><small>จำนวน (ชิ้น)</small><b>${money(t.q)}</b></div><div class="stat"><small>สินค้าที่ขาย</small><b>${t.n}</b></div><div class="stat"><small>ทุน (บาท)</small><b>${money(t.cost)}</b></div>`}
+  el.innerHTML=`<div class="stat"><small>ยอดขาย (บาท)</small><b>${money(t.amt)}</b></div><div class="stat"><small>จำนวน (ชิ้น)</small><b>${money(t.q)}</b></div><div class="stat"><small>สินค้าที่ขาย</small><b>${t.n}</b></div><div class="stat"><small>ทุน (บาท)</small><b>${money(t.cost)}</b></div>`;
+  const o=$('#dosum');if(o)o.innerHTML=dOtherCard(t.shops)}
 function dList(){const el=$('#dl');if(!el)return;
   const l=S.products.filter(p=>matchP(p,D.q)).sort(dCmp);
-  const xs=S.extras.filter(e=>matchP(e,D.q)).sort(dCmp);
-  if(!l.length&&!xs.length){el.innerHTML=`<div class="empty">${ic('box')}<div>${S.products.length||S.extras.length?'ไม่พบสินค้า':'ยังไม่มีสินค้า — เพิ่มที่เมนูสินค้า หรือกด "เพิ่มรายการสินค้า"'}</div></div>`;return}
+  const xs=S.extras.filter(e=>!e.shop&&matchP(e,D.q)).sort(dCmp);
+  const os=[...new Set(S.extras.filter(e=>e.shop).map(e=>e.shop))].sort((a,b)=>a.localeCompare(b,'th'))
+    .map(n=>({n,items:S.extras.filter(e=>e.shop===n&&(matchP(e,D.q)||matchP({name:n},D.q))).sort(dCmp)})).filter(g=>g.items.length);
+  if(!l.length&&!xs.length&&!os.length){el.innerHTML=`<div class="empty">${ic('box')}<div>${S.products.length||S.extras.length?'ไม่พบสินค้า':'ยังไม่มีสินค้า — เพิ่มที่เมนูสินค้า หรือกด "เพิ่มรายการสินค้า"'}</div></div>`;return}
   // ปุ่ม −  [ช่องจำนวน พิมพ์แก้ได้]  +
   const step=(id,x)=>`<div class="row" style="margin-top:6px;gap:8px"><div class="stepper sm"><button data-dm="${id}" aria-label="ลด">${ic('minus')}</button><input type="number" inputmode="numeric" min="0" id="dq-${id}" data-dv="${id}" value="${x.q}" aria-label="จำนวน"${dLocked(D.date,id)?' readonly':''}><button class="p" data-dp="${id}" aria-label="เพิ่ม">${ic('plus')}</button></div>
       <span class="muted" style="font-size:13px;white-space:nowrap">= <b id="ds-${id}" style="color:var(--or)">฿${money(x.q*x.price)}</b></span></div>`;
   // แถบหัวกลุ่ม กดเพื่อย่อ/แสดงรายการ (จำไว้ในเครื่อง) — ระหว่างค้นหาจะแสดงทั้งหมดเสมอ
   const sec=(key,i,t,ids)=>{dSecIds[key]=ids;const off=!!DC[key]&&!D.q;
-    return {off,h:`<button class="dsec ${off?'off':''}" data-sec="${key}" aria-expanded="${!off}"><span class="chev">${ic('chev',16)}</span>${ic(i,15)}<span>${t} (${ids.length})</span><span class="muted" id="sec-${key}" style="font-weight:400;font-size:12px">${dSecSum(ids)}</span><span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${off?'แสดง':'ย่อ'}</span></button>`}};
+    return {off,h:`<button class="dsec ${off?'off':''}" data-sec="${esc(key)}" aria-expanded="${!off}"><span class="chev">${ic('chev',16)}</span>${ic(i,15)}<span>${t} (${ids.length})</span><span class="muted" data-sum="${esc(key)}" style="font-weight:400;font-size:12px">${dSecSum(ids)}</span><span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${off?'แสดง':'ย่อ'}</span></button>`}};
   // ปุ่มมุมขวาบนของแต่ละรายการ: ย้ายขึ้นบน / ล็อกตัวเลข
   const act=e=>{const k=dLocked(D.date,e.id),t=num(e.dpin)>0;return `<div class="dact"><button data-dt="${e.id}" class="${t?'on':''}" aria-label="ย้ายขึ้นลำดับแรก" title="ย้ายขึ้นลำดับแรก">${ic('top')}</button><button data-dk="${e.id}" class="${k?'on':''}" aria-pressed="${k}" aria-label="${k?'ปลดล็อกตัวเลข':'ล็อกตัวเลข'}" title="${k?'ปลดล็อกตัวเลข':'ล็อกตัวเลข'}">${ic(k?'lock':'unlock')}</button></div>`},
     cls=id=>'prod dcard'+(dLocked(D.date,id)?' locked':'');
   dSecIds={};
-  const xsec=xs.length?sec('x','list','รายการนอกสต๊อก',xs.map(e=>e.id)):null,psec=l.length?sec('p','box','สินค้าในสต๊อก',l.map(p=>p.id)):null;
-  // รายการนอกสต๊อก: ไม่มี "คงเหลือ" และไม่ถูกหักสต๊อก (dFlush ตัดสต๊อกเฉพาะ id ที่อยู่ในรายการสินค้าเท่านั้น)
-  const xh=!xsec?'':xsec.h+(xsec.off?'':`<div class="plist" style="margin-bottom:12px">`+xs.map(e=>{const x=dGet(D.date,e.id);
-    return `<div class="${cls(e.id)}" id="dr-${e.id}" style="${x.q?'border-color:#ff7a0066':''}">${act(e)}<div class="thumb" style="color:var(--or2)">${ic('list')}</div><div class="info">
+  // รายการนอกสต๊อก / ร้านอื่น: ไม่มี "คงเหลือ" และไม่ถูกหักสต๊อก (dFlush ตัดสต๊อกเฉพาะ id ที่อยู่ในรายการสินค้าเท่านั้น)
+  const xrow=(e,shop)=>{const x=dGet(D.date,e.id);
+    return `<div class="${cls(e.id)}" id="dr-${e.id}" style="${x.q?'border-color:#ff7a0066':''}">${act(e)}<div class="thumb" style="color:var(--or2)">${ic(shop?'store':'list')}</div><div class="info">
       <div class="nm"><button data-xe="${e.id}" title="แก้ไข/ลบรายการ" style="padding:0;font-weight:700;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(e.name)} ${ic('edit',13)}</button></div>
-      <div class="sk"><span class="badge gry" style="font-size:11px;padding:1px 7px">นอกสต๊อก</span> · <button class="dprice" data-pr="${e.id}" title="แตะเพื่อแก้ราคาของวันนี้">฿${money(x.price)}/ชิ้น</button></div>
-      ${step(e.id,x)}</div></div>`}).join('')+`</div>`);
-  const ph=!psec?'':psec.h+(psec.off?'':`<div class="plist">`+l.map(p=>{const x=dGet(D.date,p.id);
+      <div class="sk"><span class="badge gry" style="font-size:11px;padding:1px 7px">${shop?esc(shop):'นอกสต๊อก'}</span> · <button class="dprice" data-pr="${e.id}" title="แตะเพื่อแก้ราคาของวันนี้">฿${money(x.price)}/ชิ้น</button></div>
+      ${step(e.id,x)}</div></div>`};
+  const prow=p=>{const x=dGet(D.date,p.id);
     return `<div class="${cls(p.id)}" id="dr-${p.id}" style="${x.q?'border-color:#ff7a0066':''}">${act(p)}${thumb(p)}<div class="info"><div class="nm">${esc(p.name)}</div>
       <div class="sk">คงเหลือ ${p.qty} · <button class="dprice" data-pr="${p.id}" title="แตะเพื่อแก้ราคาของวันนี้">฿${money(x.price)}/ชิ้น</button></div>
-      ${step(p.id,x)}</div></div>`}).join('')+`</div>`);
-  el.innerHTML=xh+ph;
+      ${step(p.id,x)}</div></div>`};
+  const group=(key,icon,title,items,row,after)=>{if(!items.length)return '';const g=sec(key,icon,title,items.map(e=>e.id));
+    return g.h+(g.off?'':`<div class="plist" style="margin-bottom:12px">${items.map(row).join('')}</div>${after||''}`)};
+  el.innerHTML=group('x','list','รายการนอกสต๊อก',xs,e=>xrow(e,''))+
+    os.map(g=>group('s:'+g.n,'store','ร้านอื่น · '+esc(g.n),g.items,e=>xrow(e,g.n),`<button class="btn ghost sm block" data-xa="${esc(g.n)}" style="margin:-4px 0 14px">${ic('plus',16)}เพิ่มสินค้าของ ${esc(g.n)}</button>`)).join('')+
+    group('p','box','สินค้าในสต๊อก',l,prow);
+  el.querySelectorAll('[data-xa]').forEach(b=>b.onclick=()=>xDlg(null,{other:true,shop:b.dataset.xa}));
   el.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>dTop(b.dataset.dt));
   el.querySelectorAll('[data-dk]').forEach(b=>b.onclick=()=>dLockTap(b.dataset.dk));
   el.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>dTap(b.dataset.dp,1));
@@ -926,7 +950,7 @@ let DC={},dSecIds={};try{DC=JSON.parse(localStorage.getItem('stockpro_dcol'))||{
 function dSecSum(ids){let q=0,a=0;ids.forEach(id=>{const x=dGet(D.date,id);q+=x.q;a+=x.q*x.price});return q?` · นับแล้ว ${money(q)} ชิ้น ฿${money(a)}`:''}
 function dRow(pid,force){const x=dGet(D.date,pid),a=$('#dq-'+pid),b=$('#ds-'+pid),r=$('#dr-'+pid);
   if(a&&(force||document.activeElement!==a))a.value=x.q;if(b)b.textContent='฿'+money(x.q*x.price);if(r)r.style.borderColor=x.q?'#ff7a0066':'';
-  Object.keys(dSecIds).forEach(k=>{const s=$('#sec-'+k);if(s)s.textContent=dSecSum(dSecIds[k])})}
+  document.querySelectorAll('#dl [data-sum]').forEach(s=>{const ids=dSecIds[s.dataset.sum];if(ids)s.textContent=dSecSum(ids)})}
 function dScan(code){code=(code||'').trim();if(!code||D.view!=='day')return false;const p=findByCode(code);
   if(!p){beep(false);toast('ไม่พบรหัส '+code,'err');return false}
   if(!canEdit()){needEdit();return false}
@@ -941,23 +965,28 @@ function dPrice(pid){if(!canEdit())return needEdit();if(dLocked(D.date,pid))retu
     <label>ราคาต่อชิ้น (บาท)</label><input id="dpv" type="number" inputmode="decimal" value="${x.price}">
     <div class="hint">ใช้เฉพาะวันนี้ (เช่น ลดราคา/โปรโมชัน) ไม่เปลี่ยนราคาสินค้าหลัก</div><button class="btn block" id="dps" style="margin-top:14px">บันทึก</button>`);
   ov.querySelector('#dps').onclick=()=>{if(!canEdit())return needEdit();if(dLocked(pday,pid))return dLockMsg(pday);const v=num(ov.querySelector('#dpv').value),date=pday;dFlush();
-    const day=S.daily[date]=S.daily[date]||{date,items:{}};day.items=day.items||{};day.items[pid]=Object.assign({},day.items[pid],{price:v,name:x.name});
-    FS.setDoc(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),items:{[pid]:{price:v,name:x.name}}},{merge:true}).catch(wErr);
+    const day=S.daily[date]=S.daily[date]||{date,items:{}};day.items=day.items||{};day.items[pid]=Object.assign({},day.items[pid],{price:v,name:x.name,shop:x.shop});
+    FS.setDoc(FS.doc(db,'shops',shopId,'daily',date),{date,month:date.slice(0,7),items:{[pid]:{price:v,name:x.name,shop:x.shop}}},{merge:true}).catch(wErr);
     if(v!==x.price)FS.setDoc(FS.doc(db,'shops',shopId,'dailyLog',uid('l')),{date,ts:Date.now(),pid,name:x.name,type:'price',prev:x.price,price:v,user:S.settings.user||''}).catch(()=>{});
     closeModal(ov);dList();dTotals();toast('บันทึกราคาแล้ว')}}
 /* เพิ่ม/แก้ไข "รายการสินค้า" นอกสต๊อก — เก็บที่ shops/{shop}/dailyItems ไม่แตะ products / movements */
-function xDlg(id){if(!canEdit())return needEdit();const e=id?XI(id):{name:'',price:''};if(!e)return;
-  const ov=modal(`<h3>${ic(id?'edit':'plus')}${id?'แก้ไขรายการสินค้า':'เพิ่มรายการสินค้า'}${closeBtn}</h3>
-    <div class="hint" style="margin-top:0">ใช้นับยอดในเมนูนับรายวันเท่านั้น <b>ไม่เกี่ยวกับสต๊อก</b> (ไม่ตัด ไม่เพิ่ม ไม่ลงประวัติสต๊อก)</div>
+function xDlg(id,opt){if(!canEdit())return needEdit();opt=opt||{};const e=id?XI(id):{name:'',price:'',shop:opt.shop||''};if(!e)return;
+  const other=!id&&!!opt.other,shops=[...new Set(S.extras.map(x=>x.shop).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const sh=`<label>${other?'ชื่อร้าน *':'ร้านอื่น (เว้นว่าง = รายการนอกสต๊อกของร้านเรา)'}</label><input id="xsh" list="xshops" maxlength="40" value="${esc(e.shop||'')}" placeholder="เช่น ร้านป้าแดง" autocomplete="off"><datalist id="xshops">${shops.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+  const ov=modal(`<h3>${ic(id?'edit':other?'store':'plus')}${id?'แก้ไขรายการสินค้า':other?'เพิ่มสินค้าร้านอื่น':'เพิ่มรายการสินค้า'}${closeBtn}</h3>
+    <div class="hint" style="margin-top:0">${other||e.shop?'สินค้าของร้านอื่น นับยอดแยกจากยอดขายของร้านเรา <b>ไม่เกี่ยวกับสต๊อก</b>':'ใช้นับยอดในเมนูนับรายวันเท่านั้น <b>ไม่เกี่ยวกับสต๊อก</b> (ไม่ตัด ไม่เพิ่ม ไม่ลงประวัติสต๊อก)'}</div>
+    ${other?sh:''}
     <label>ชื่อรายการ *</label><input id="xn" value="${esc(e.name)}" placeholder="เช่น กาแฟเย็น, ค่าบริการ, สินค้าฝากขาย">
     <div class="grid2"><div><label>ราคาขายต่อชิ้น (บาท)</label><input id="xp" type="number" inputmode="decimal" value="${e.price}"></div><div><label>ราคาทุนต่อชิ้น (บาท)</label><input id="xc" type="number" inputmode="decimal" value="${e.cost??""}" placeholder="ไม่ใส่ก็ได้"></div></div>
+    ${other?'':sh}
     <div class="row" style="margin-top:18px">${id?`<button class="btn red" id="xd" style="padding:12px 14px" aria-label="ลบรายการ">${ic('trash')}</button>`:''}<button class="btn block" id="xs">บันทึก</button></div>
     ${id?'<div class="hint">ลบรายการแล้ว ยอดที่บันทึกไว้ในวันก่อนๆ ยังอยู่ครบ</div>':''}`);
-  setTimeout(()=>ov.querySelector('#xn').focus(),50);
-  ov.querySelector('#xs').onclick=()=>{if(!canEdit())return needEdit();const name=ov.querySelector('#xn').value.trim();if(!name)return toast('กรุณาใส่ชื่อรายการ','err');
-    const xid=id||uid('x'),data={name,price:num(ov.querySelector('#xp').value),cost:num(ov.querySelector('#xc').value),updatedAt:Date.now(),createdAt:e.createdAt||Date.now(),dpin:num((XI(xid)||{}).dpin)};
+  setTimeout(()=>ov.querySelector(other&&!e.shop?'#xsh':'#xn').focus(),50);
+  ov.querySelector('#xs').onclick=()=>{if(!canEdit())return needEdit();const name=ov.querySelector('#xn').value.trim(),shop=ov.querySelector('#xsh').value.trim().slice(0,40);
+    if(other&&!shop)return toast('กรุณาใส่ชื่อร้าน','err');if(!name)return toast('กรุณาใส่ชื่อรายการ','err');
+    const xid=id||uid('x'),data={name,price:num(ov.querySelector('#xp').value),cost:num(ov.querySelector('#xc').value),shop,updatedAt:Date.now(),createdAt:e.createdAt||Date.now(),dpin:num((XI(xid)||{}).dpin)};
     const i=S.extras.findIndex(x=>x.id===xid),rec=Object.assign({id:xid},data);if(i>=0)S.extras[i]=rec;else S.extras.push(rec);
-    FS.setDoc(FS.doc(db,'shops',shopId,'dailyItems',xid),data).catch(wErr);closeModal(ov);dList();toast(id?'แก้ไขรายการแล้ว':'เพิ่มรายการแล้ว')};
+    FS.setDoc(FS.doc(db,'shops',shopId,'dailyItems',xid),data).catch(wErr);closeModal(ov);dList();dTotals();toast(id?'แก้ไขรายการแล้ว':shop?'เพิ่มสินค้าของ '+shop+' แล้ว':'เพิ่มรายการแล้ว')};
   const d=ov.querySelector('#xd');if(d)d.onclick=()=>confirmBox(`ลบ "<b>${esc(e.name)}</b>" ออกจากรายการ?`,()=>{
     S.extras=S.extras.filter(x=>x.id!==id);FS.deleteDoc(FS.doc(db,'shops',shopId,'dailyItems',id)).catch(wErr);closeModal(ov);dList();toast('ลบรายการแล้ว')},'ลบ');
 }
@@ -983,25 +1012,27 @@ async function hLoad(){const h=H;if(H.loading||H.done)return;H.loading=true;hRen
     if(sn.docs.length)H.last=sn.docs[sn.docs.length-1];if(sn.docs.length<31)H.done=true}
   catch(e){if(h!==H)return;wErr(e)}
   H.loading=false;hRender()}
-function hDay(doc){const d=S.daily[doc.id]||doc,its=d.items||{},rows=[];let amt=0,q=0,cost=0;   // เดือนที่เปิดอยู่ใช้ข้อมูลสด
-  Object.keys(its).forEach(pid=>{const it=its[pid],n=num(it.q);if(n<=0)return;const p=P(pid)||XI(pid),price=num(it.price);
-    amt+=n*price;q+=n;cost+=n*(p?num(p.cost):0);rows.push({name:it.name||(p?p.name:'(ลบแล้ว)'),q:n,price,ext:!P(pid)&&(pid[0]==='x'||!!XI(pid))})});
-  rows.sort((a,b)=>b.q*b.price-a.q*a.price);return {amt,q,cost,rows}}
+function hDay(doc){const d=S.daily[doc.id]||doc,its=d.items||{},rows=[],orows=[];let amt=0,q=0,cost=0,oamt=0,oq=0;   // เดือนที่เปิดอยู่ใช้ข้อมูลสด
+  Object.keys(its).forEach(pid=>{const it=its[pid],n=num(it.q);if(n<=0)return;const p=P(pid)||XI(pid),price=num(it.price),shop=it.shop!=null?str(it.shop):(!P(pid)&&XI(pid)?str(XI(pid).shop):'');
+    const r={name:it.name||(p?p.name:'(ลบแล้ว)'),q:n,price,shop,ext:!P(pid)&&(pid[0]==='x'||!!XI(pid))};
+    if(shop){oamt+=n*price;oq+=n;orows.push(r)}else{amt+=n*price;q+=n;cost+=n*(p?num(p.cost):0);rows.push(r)}});
+  const by=(a,b)=>b.q*b.price-a.q*a.price;rows.sort(by);orows.sort((a,b)=>a.shop.localeCompare(b.shop,'th')||by(a,b));return {amt,q,cost,rows,oamt,oq,orows}}
+const hOther=x=>!x.orows.length?'':`<div style="margin-top:10px"><b style="font-size:13px">${ic('store',14)} ร้านอื่น (ไม่รวมในยอดด้านบน)</b><table style="margin-top:4px">${x.orows.map(r=>`<tr><td>${esc(r.name)} <span class="badge gry" style="font-size:10px;padding:1px 6px">${esc(r.shop)}</span></td><td class="n">${money(r.q)}</td><td class="n">${money(r.price)}</td><td class="n"><b>${money(r.q*r.price)}</b></td></tr>`).join('')}<tr><td><b>รวมร้านอื่น</b></td><td class="n"><b>${money(x.oq)}</b></td><td></td><td class="n"><b>${money(x.oamt)}</b></td></tr></table></div>`;
 function dHist(){if(!H.docs.length&&!H.done&&!H.loading)hLoad();else hRender()}
 function hRender(){const el=$('#db');if(!el||D.view!=='hist')return;
   const map={},oldest=H.docs.length?H.docs[H.docs.length-1].id:'';H.docs.forEach(d=>{map[d.id]=d});
   Object.keys(S.daily).forEach(k=>{if(!map[k]&&(H.done||k>=oldest))map[k]=Object.assign({id:k},S.daily[k])});
-  const days=Object.values(map).sort((a,b)=>b.id.localeCompare(a.id)).map(doc=>Object.assign({id:doc.id},hDay(doc))).filter(x=>x.q>0);
+  const days=Object.values(map).sort((a,b)=>b.id.localeCompare(a.id)).map(doc=>Object.assign({id:doc.id},hDay(doc))).filter(x=>x.q>0||x.oq>0);
   let html='',curM='';
   days.forEach(x=>{const m=x.id.slice(0,7);
     if(m!==curM){curM=m;const[yy,mm]=m.split('-').map(Number),mt=days.filter(y=>y.id.startsWith(m)).reduce((s,y)=>s+y.amt,0);
       html+=`<div class="row" style="margin:16px 4px 8px;font-size:14px"><b>${MONTHS[mm-1]} ${yy+543}</b><span class="sp"></span><span class="muted">รวม ฿${money(mt)}</span></div>`}
     const op=!!H.open[x.id];
     html+=`<div class="card" style="margin-bottom:8px;padding:0;overflow:hidden;${op?'border-color:#ff7a0066':''}"><button class="hrow ${op?'on':''}" data-h="${x.id}" aria-expanded="${op}">
-      <span class="chev">${ic('chev',16)}</span><div style="flex:1;min-width:0"><div style="font-weight:700">${dLabel(x.id)}</div><div class="muted" style="font-size:12px">${money(x.q)} ชิ้น · ${x.rows.length} รายการ · ทุน ฿${money(x.cost)}</div></div><b style="color:var(--or);font-size:17px">฿${money(x.amt)}</b></button>
+      <span class="chev">${ic('chev',16)}</span><div style="flex:1;min-width:0"><div style="font-weight:700">${dLabel(x.id)}</div><div class="muted" style="font-size:12px">${money(x.q)} ชิ้น · ${x.rows.length} รายการ · ทุน ฿${money(x.cost)}${x.oq?` · ร้านอื่น ฿${money(x.oamt)}`:''}</div></div><b style="color:var(--or);font-size:17px">฿${money(x.amt)}</b></button>
       ${op?`<div style="padding:0 14px 14px;overflow:auto"><table><tr><th>รายการ</th><th class="n">จำนวน</th><th class="n">ราคา</th><th class="n">รวม</th></tr>
         ${x.rows.map(r=>`<tr><td>${esc(r.name)}${r.ext?' <span class="badge gry" style="font-size:10px;padding:1px 6px">นอกสต๊อก</span>':''}</td><td class="n">${money(r.q)}</td><td class="n">${money(r.price)}</td><td class="n"><b>${money(r.q*r.price)}</b></td></tr>`).join('')}
-        <tr><td><b>รวม</b></td><td class="n"><b>${money(x.q)}</b></td><td></td><td class="n"><b style="color:var(--or)">${money(x.amt)}</b></td></tr></table>
+        <tr><td><b>รวม</b></td><td class="n"><b>${money(x.q)}</b></td><td></td><td class="n"><b style="color:var(--or)">${money(x.amt)}</b></td></tr></table>${hOther(x)}
         ${hLogHtml(x.id)}
         <button class="btn ghost sm block" data-go="${x.id}" style="margin-top:10px">${ic('edit',15)}เปิดวันนี้เพื่อดู/แก้ไข</button></div>`:''}</div>`});
   el.innerHTML=`<div class="hint" style="margin:0 4px 4px">ประวัติการนับรายวันทุกวัน เรียงจากล่าสุด · แตะวันที่เพื่อดูรายการ</div>`+
@@ -1012,7 +1043,7 @@ function hRender(){const el=$('#db');if(!el||D.view!=='hist')return;
   const mo=$('#hmore');if(mo)mo.onclick=hLoad;
 }
 function dMonthV(){
-  const {m,rows,tot,top}=dMonthData(),[y,mm]=m.split('-').map(Number),max=Math.max(1,...rows.map(r=>r.amt));
+  const {m,rows,tot,top,shops}=dMonthData(),[y,mm]=m.split('-').map(Number),max=Math.max(1,...rows.map(r=>r.amt));
   const pie=top.slice(0,5).map(a=>({n:a.n,v:Math.round(a.amt)})),rest=top.slice(5).reduce((s,a)=>s+a.amt,0);if(rest)pie.push({n:'อื่นๆ',v:Math.round(rest)});
   $('#db').innerHTML=`<div class="monthbar"><button class="iconbtn" onclick="dMShift(-1)" aria-label="เดือนก่อน">${ic('l')}</button><b>${MONTHS[mm-1]} ${y+543}</b><button class="iconbtn" onclick="dMShift(1)" aria-label="เดือนถัดไป">${ic('r')}</button></div>
   <div class="stats"><div class="stat"><small>ยอดขายทั้งเดือน (บาท)</small><b>${money(tot.amt)}</b></div><div class="stat"><small>จำนวน (ชิ้น)</small><b>${money(tot.q)}</b></div><div class="stat"><small>วันที่มียอดขาย</small><b>${rows.length}</b></div><div class="stat"><small>เฉลี่ยต่อวัน (บาท)</small><b>${money(rows.length?tot.amt/rows.length:0)}</b></div></div>
@@ -1022,17 +1053,18 @@ function dMonthV(){
       <b style="flex:none">฿${money(r.amt)}</b></div>`).join(''):'<div class="empty" style="padding:24px">ยังไม่มียอดขายในเดือนนี้</div>'}</div>
   <div class="card" style="margin-top:12px"><b>สัดส่วนยอดขายตามสินค้า</b>${donut(pie,'บาท')}</div>
   <div class="card" style="margin-top:12px;overflow:auto"><table><tr><th>สินค้า</th><th class="n">ชิ้น</th><th class="n">ยอดขาย (บาท)</th></tr>${top.map(a=>`<tr><td>${esc(a.n)}</td><td class="n">${money(a.q)}</td><td class="n"><b>${money(a.amt)}</b></td></tr>`).join('')||'<tr><td colspan=3 class="muted">ไม่มีข้อมูล</td></tr>'}</table></div>
+  ${dOtherCard(shops,'12px 0 0')}
   <button class="btn dark block" style="margin-top:12px" onclick="dExport()">${ic('dl')}ส่งออกเดือนนี้เป็น CSV (Excel)</button>`;
 }
 function dMShift(n){const[y,m]=D.date.slice(0,7).split('-').map(Number),d=new Date(y,m-1+n,1);if(ymd(d)>ymd(new Date()))return;D.date=ymd(d);vDaily()}
-function dExport(){const m=D.date.slice(0,7),rows=[['วันที่','สินค้า','SKU','จำนวน','ราคา/ชิ้น','ยอดขาย']];
-  Object.keys(S.daily).filter(k=>k.startsWith(m)).sort().forEach(d=>Object.keys(S.daily[d].items||{}).forEach(pid=>{const x=dGet(d,pid);if(x.q>0)rows.push([d,x.name,(P(pid)||{}).sku||'',x.q,x.price,x.q*x.price])}));
+function dExport(){const m=D.date.slice(0,7),rows=[['วันที่','สินค้า','SKU','จำนวน','ราคา/ชิ้น','ยอดขาย','ร้านอื่น (ว่าง = ร้านเรา)']];
+  Object.keys(S.daily).filter(k=>k.startsWith(m)).sort().forEach(d=>Object.keys(S.daily[d].items||{}).forEach(pid=>{const x=dGet(d,pid);if(x.q>0)rows.push([d,x.name,(P(pid)||{}).sku||'',x.q,x.price,x.q*x.price,x.shop])}));
   download('ยอดขายรายวัน-'+m+'.csv',csv(rows))}
 function txtDaily(){
-  if(D.view==='month'){const {m,rows,tot,top}=dMonthData(),[y,mm]=m.split('-').map(Number);
-    return `📅 สรุปยอดขายเดือน ${MONTHS[mm-1]} ${y+543}\n🏪 ${S.settings.shopName}\n\n💰 ยอดขายรวม ${money(tot.amt)} บาท\n📦 ${money(tot.q)} ชิ้น · ขาย ${rows.length} วัน\n📈 เฉลี่ย ${money(rows.length?tot.amt/rows.length:0)} บาท/วัน`+(top.length?'\n\n🔥 สินค้าขายดี\n'+top.slice(0,5).map((a,i)=>`${i+1}. ${a.n} ${money(a.q)} ชิ้น (${money(a.amt)} บาท)`).join('\n'):'')}
-  const t=dDayTotals(D.date),its=Object.keys(((S.daily[D.date]||{}).items)||{}).map(pid=>dGet(D.date,pid)).filter(x=>x.q>0).sort((a,b)=>b.q*b.price-a.q*a.price);
-  return `🗓 ยอดขายรายวัน ${dLabel(D.date)}\n🏪 ${S.settings.shopName}\n\n💰 ยอดขาย ${money(t.amt)} บาท\n📦 ${money(t.q)} ชิ้น · ${t.n} สินค้า`+(its.length?'\n\n'+its.map(x=>`• ${x.name} ${x.q} × ${money(x.price)} = ${money(x.q*x.price)}`).join('\n'):'')}
+  if(D.view==='month'){const {m,rows,tot,top,shops}=dMonthData(),[y,mm]=m.split('-').map(Number);
+    return `📅 สรุปยอดขายเดือน ${MONTHS[mm-1]} ${y+543}\n🏪 ${S.settings.shopName}\n\n💰 ยอดขายรวม ${money(tot.amt)} บาท\n📦 ${money(tot.q)} ชิ้น · ขาย ${rows.length} วัน\n📈 เฉลี่ย ${money(rows.length?tot.amt/rows.length:0)} บาท/วัน`+(top.length?'\n\n🔥 สินค้าขายดี\n'+top.slice(0,5).map((a,i)=>`${i+1}. ${a.n} ${money(a.q)} ชิ้น (${money(a.amt)} บาท)`).join('\n'):'')+dOtherTxt(shops)}
+  const t=dDayTotals(D.date),its=Object.keys(((S.daily[D.date]||{}).items)||{}).map(pid=>dGet(D.date,pid)).filter(x=>x.q>0&&!x.shop).sort((a,b)=>b.q*b.price-a.q*a.price);
+  return `🗓 ยอดขายรายวัน ${dLabel(D.date)}\n🏪 ${S.settings.shopName}\n\n💰 ยอดขาย ${money(t.amt)} บาท\n📦 ${money(t.q)} ชิ้น · ${t.n} สินค้า`+(its.length?'\n\n'+its.map(x=>`• ${x.name} ${x.q} × ${money(x.price)} = ${money(x.q*x.price)}`).join('\n'):'')+dOtherTxt(t.shops,D.date)}
 
 /* ============ 6) อัดวิดีโอแพคพัสดุ ============
    สแกนใบปะหน้า = เริ่มอัด / เอาออกจากกล้อง แล้วสแกนใบเดิมอีกครั้ง = หยุด
@@ -1361,8 +1393,8 @@ const cleanProduct=(id,d)=>Object.assign({},d,{id,name:str(d.name),sku:str(d.sku
 const cleanMove=(id,d)=>Object.assign({},d,{id,ts:num(d.ts),productId:str(d.productId),type:str(d.type),qty:num(d.qty),after:num(d.after),reason:str(d.reason),user:str(d.user)});
 const cleanCount=(id,d)=>Object.assign({},d,{id,name:str(d.name),counter:str(d.counter),countedAt:num(d.countedAt),applied:!!d.applied,
   items:Array.isArray(d.items)?d.items.map(i=>({productId:str(i&&i.productId),system:num(i&&i.system),counted:num(i&&i.counted)})):[]});
-const cleanDaily=d=>{const items={};Object.entries(d.items||{}).forEach(([k,v])=>{if(SAFE_ID.test(k)&&v&&typeof v==='object')items[k]={q:num(v.q),price:v.price==null?null:num(v.price),name:str(v.name)}});return Object.assign({},d,{items})};
-const cleanExtra=(id,d)=>Object.assign({},d,{id,name:str(d.name),price:num(d.price),cost:num(d.cost)});
+const cleanDaily=d=>{const items={};Object.entries(d.items||{}).forEach(([k,v])=>{if(SAFE_ID.test(k)&&v&&typeof v==='object')items[k]={q:num(v.q),price:v.price==null?null:num(v.price),name:str(v.name),shop:v.shop==null?undefined:str(v.shop)}});return Object.assign({},d,{items})};
+const cleanExtra=(id,d)=>Object.assign({},d,{id,name:str(d.name),price:num(d.price),cost:num(d.cost),shop:str(d.shop).trim().slice(0,40)});
 const cleanLog=d=>Object.assign({},d,{ts:num(d.ts),name:str(d.name),user:str(d.user),type:str(d.type),delta:num(d.delta),after:num(d.after),price:num(d.price),prev:num(d.prev)});
 
 /* ประวัติเกิน 2000 รายการ: เดือนเก่าดึงจาก Firebase เฉพาะช่วงที่ขอ (รวมกับข้อมูลล่าสุดในเครื่อง) */
